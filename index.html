@@ -7072,10 +7072,22 @@ const PROGRESS_TEAM_LEADERS = [
         }
 
         // ---------- 导出Excel ----------
-        // 导出的周次范围：近4周（含本周）升序；与可补填范围一致（2026-11-27 用户要求导出含每周填报信息）
+        // 导出的周次范围（2026-12-01 用户要求所有周）：从「最早一期周报的周次」到本周的完整连续区间（空缺周显示未填报）；
+        // 无周报或最早周报晚于近4周起点时，保持近4周起点（与可补填范围一致）
         function pExportWeekKeys() {
-            const out = []; const m = pMondayOf(new Date());
-            for (let i = 3; i >= 0; i--) { const d = new Date(m); d.setDate(d.getDate() - 7 * i); out.push(pFmtDate(d)); }
+            const curMonday = pMondayOf(new Date());
+            const cur = pFmtDate(curMonday);
+            let start = pFmtDate(new Date(curMonday.getTime() - 3 * 7 * 864e5)); // 近4周起点
+            if (progressReports && progressReports.length) {
+                const earliest = progressReports.reduce((min, r) => {
+                    const k = String(r.weekKey || '');
+                    return (/^\d{4}-\d{2}-\d{2}$/.test(k) && k < min) ? k : min;
+                }, '9999-99-99');
+                if (earliest !== '9999-99-99' && earliest < start) start = earliest;
+            }
+            const out = [];
+            let d = pParseKey(start); const end = pParseKey(cur);
+            while (d.getTime() <= end.getTime()) { out.push(pFmtDate(d)); d = new Date(d); d.setDate(d.getDate() + 7); }
             return out;
         }
         // 某工程某周的填报信息列（填报状态含修订版本数；导出用，周次列头=第X周(起~止)）
@@ -7159,7 +7171,7 @@ const PROGRESS_TEAM_LEADERS = [
             XLSX.utils.book_append_sheet(wb, ws, '施工进度');
             const dateStr = new Date().toISOString().slice(0, 10);
             downloadWorkbook(wb, '施工进度管理_' + dateStr + '.xlsx');
-            showToast('Excel已导出 ' + list.length + ' 个工程（含已确认完工 ' + confirmedCnt + ' 个）');
+            showToast('Excel已导出 ' + list.length + ' 个工程（含已确认完工 ' + confirmedCnt + ' 个），含第' + pWeekNo(exportWeekKeys[0]) + '~' + pWeekNo(exportWeekKeys[exportWeekKeys.length - 1]) + '周共 ' + exportWeekKeys.length + ' 周填报信息');
         }
 
         // ---------- 工程管理（管理员） ----------
