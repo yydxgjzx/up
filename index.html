@@ -7072,6 +7072,24 @@ const PROGRESS_TEAM_LEADERS = [
         }
 
         // ---------- 导出Excel ----------
+        // 导出的周次范围：近4周（含本周）升序；与可补填范围一致（2026-11-27 用户要求导出含每周填报信息）
+        function pExportWeekKeys() {
+            const out = []; const m = pMondayOf(new Date());
+            for (let i = 3; i >= 0; i--) { const d = new Date(m); d.setDate(d.getDate() - 7 * i); out.push(pFmtDate(d)); }
+            return out;
+        }
+        // 某工程某周的填报信息列（填报状态含修订版本数；导出用，周次列头=第X周(起~止)）
+        function pExportWeeklyCols(p, wk) {
+            const versions = progressReports.filter(x => x.projectCode === p.code && x.weekKey === wk);
+            const r = pReportOf(p.code, wk);
+            const label = '第' + pWeekNo(wk) + '周(' + pWeekLabel(wk) + ')';
+            return {
+                [label + '·填报']: r ? ('已填报' + (versions.length > 1 ? '(v' + versions.length + ')' : '')) : '未填报',
+                [label + '·完工进度(%)']: r ? Math.round((r.progress || 0) * 100) : '',
+                [label + '·本周工程进度']: pipsafe(r ? (r.thisWeek || '') : ''),
+                [label + '·下周施工计划']: pipsafe(r ? (r.nextWeek || '') : '')
+            };
+        }
         function exportProgressExcel() {
             // 导出范围：默认含已确认完工工程（网页默认隐藏，导出不隐藏），并标注完工确认状态
             const leader = document.getElementById('p-filter-leader').value;
@@ -7112,6 +7130,7 @@ const PROGRESS_TEAM_LEADERS = [
             });
             if (list.length === 0) { showToast('没有可导出的数据', true); return; }
             let confirmedCnt = 0;
+            const exportWeekKeys = pExportWeekKeys();   // 近4周（含本周）逐周展开，2026-11-27 用户要求
             const data = list.map((p, i) => {
                 const cur = pReportOf(p.code, wk);
                 const latest = cur || pLatestReport(p.code);
@@ -7120,20 +7139,22 @@ const PROGRESS_TEAM_LEADERS = [
                 if (p.mgrConfirmed) { doneState = '已确认完工(监理' + (p.doneConfirmBy ? ':' + p.doneConfirmBy : '') + '·管理员' + (p.mgrConfirmBy ? ':' + p.mgrConfirmBy : '') + (p.mgrConfirmTime ? '·' + formatTime(p.mgrConfirmTime) : '') + ')'; confirmedCnt++; }
                 else if (p.doneConfirmed) { doneState = '监理已确认(' + (p.doneConfirmBy || '') + ')·待管理员确认'; }
                 else if ((p.progress || 0) >= 0.999) doneState = '待确认完工';
-                return {
+                const row = {
                     '序号': i + 1, '工程编码': p.code, '工程名称': p.name, '区域': p.region || '', '施工队长': p.leader || '',
                     '队长电话': p.leaderPhone || '', '施工单位': p.unit, '工程管理员': p.manager || '',
                     '二级专业': p.major || '', '立项批复日期': p.approvalDate || '', '要求完工日期': p.dueDate || '',
                     '剩余天数': d === null ? '' : d, '完工进度(%)': Math.round((p.progress || 0) * 100),
-                    '本周修订次数': progressReports.filter(x => x.projectCode === p.code && x.weekKey === wk).length,
-                    '完工确认': doneState,
-                    '本周周报': pipsafe(cur ? '已填报' : '未填报'), '本周工程进度': pipsafe(cur ? cur.thisWeek : ''),
-                    '下周施工计划': pipsafe(cur ? cur.nextWeek : ''),
-                    '最近填报时间': latest && latest.updateTime ? formatTime(latest.updateTime) : ''
+                    '完工确认': doneState
                 };
+                exportWeekKeys.forEach(k => Object.assign(row, pExportWeeklyCols(p, k)));
+                row['最近填报时间'] = latest && latest.updateTime ? formatTime(latest.updateTime) : '';
+                return row;
             });
             const ws = XLSX.utils.json_to_sheet(data);
-            ws['!cols'] = [{ wch: 5 }, { wch: 15 }, { wch: 40 }, { wch: 10 }, { wch: 10 }, { wch: 13 }, { wch: 18 }, { wch: 10 }, { wch: 16 }, { wch: 12 }, { wch: 12 }, { wch: 8 }, { wch: 12 }, { wch: 22 }, { wch: 10 }, { wch: 45 }, { wch: 40 }, { wch: 18 }];
+            const colWidths = [{ wch: 5 }, { wch: 15 }, { wch: 40 }, { wch: 10 }, { wch: 10 }, { wch: 13 }, { wch: 18 }, { wch: 10 }, { wch: 16 }, { wch: 12 }, { wch: 12 }, { wch: 8 }, { wch: 12 }, { wch: 22 }];
+            exportWeekKeys.forEach(() => colWidths.push({ wch: 12 }, { wch: 13 }, { wch: 45 }, { wch: 40 }));
+            colWidths.push({ wch: 18 });
+            ws['!cols'] = colWidths;
             const wb = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(wb, ws, '施工进度');
             const dateStr = new Date().toISOString().slice(0, 10);
