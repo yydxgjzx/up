@@ -1553,18 +1553,6 @@
       "designApprovalDate": "2026-12-07",
       "autoAddedAt": 1796691920633,
       "region": "湘阴县"
-    },
-    {
-      "code": "TESTSYNC1",
-      "name": "(临时同步验证-即将删除)",
-      "manager": "李力",
-      "unit": "湖南天辰建设有限责任公司",
-      "leader": "测试同步",
-      "leaderPhone": "13000000096",
-      "major": "传输",
-      "approvalDate": "2026-12-01",
-      "dueDate": "2026-12-31",
-      "progress": 0.5
     }
   ],
   "reports": [
