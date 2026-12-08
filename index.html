@@ -2284,8 +2284,11 @@
 
         // 读取仓库中的 JSON 文件，返回 { data, sha }
         async function ghRead(path) {
-            const url = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${path}?ref=${GH_BRANCH}`;
-            const resp = await fetch(url, { headers: GH_HEADERS });
+            // 2026-12-06 修复：URL 加时间戳 + cache:'no-store' 双保险穿透浏览器/中间层缓存。
+            // 之前固定 URL 命中 api.github.com 的 HTTP 缓存（max-age=60），
+            // 导致张爱华确认完工后，其他端即使刷新也可能拿到旧数据、必须强制刷新才可见。
+            const url = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${path}?ref=${GH_BRANCH}&_t=${Date.now()}`;
+            const resp = await fetch(url, { headers: GH_HEADERS, cache: 'no-store' });
             if (resp.status === 404) return { data: null, sha: null };
             if (!resp.ok) throw new Error('GitHub读取失败: ' + resp.status);
             const json = await resp.json();
@@ -6342,6 +6345,37 @@ const PROGRESS_TEAM_LEADERS = [
             } catch (e) { console.error('加载施工进度数据失败:', e); }
             pRenderAll();
         }
+
+        // ---------- 施工进度自动同步（2026-12-06 用户反馈：张爱华确认完工后，其他打开的页面必须强制刷新才能看到） ----------
+        // 机制：①ghRead 已加 no-store+时间戳穿透 HTTP 缓存（本次同步修复的前提）；
+        // ②每 60 秒静默轮询 + 切回浏览器标签/手机切回前台时立即同步（visibilitychange）；
+        // ③仅当远端 sha 变化且内容确实变化时才重渲染并轻提示，避免无谓闪烁与打扰；
+        // ④仅在施工进度 Tab 激活且已登录时工作，不干扰其他 Tab；失败静默待下次重试。
+        let pSyncing = false;
+        function pIsProgressTabActive() {
+            const v = document.getElementById('view-progress');
+            return !!v && v.classList.contains('active');
+        }
+        async function pAutoSyncTick() {
+            if (pSyncing || !currentUser || !pIsProgressTabActive()) return;
+            pSyncing = true;
+            try {
+                const { data, sha } = await ghRead('data/progress.json');
+                if (data && Array.isArray(data.projects) && sha && sha !== _progressSha) {
+                    const prevJson = JSON.stringify([progressProjects, progressReports]);
+                    progressProjects = data.projects;
+                    progressReports = data.reports || [];
+                    _progressSha = sha;
+                    if (JSON.stringify([progressProjects, progressReports]) !== prevJson) {
+                        pRenderAll();
+                        showToast('施工进度已同步最新数据');
+                    }
+                }
+            } catch (e) { /* 网络抖动等静默失败，等待下次轮询 */ }
+            finally { pSyncing = false; }
+        }
+        setInterval(pAutoSyncTick, 60 * 1000);                                    // 60秒静默轮询
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) pAutoSyncTick(); }); // 切回页面立即同步（手机切回前台同样触发）
 
         // 补录/编辑队长后确保其账号存在（账号=姓名、密码=电话；仅补缺不覆盖，与 seedTeamLeaderAccounts 同规则）
         async function ensureLeaderAccount(name, phone, unit) {
