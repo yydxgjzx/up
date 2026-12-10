@@ -1613,6 +1613,40 @@
       "designApprovalDate": "2026-12-09",
       "autoAddedAt": 1796864867474,
       "region": "君山区"
+    },
+    {
+      "code": "26HN005262001",
+      "name": "中国电信岳阳分公司2026年5G八期增补室内分布系统（岳阳九禧府等站点）1.8G+2.1G无源安装单项工程（第六批）",
+      "manager": "曹毅",
+      "unit": "",
+      "leader": "",
+      "leaderPhone": "",
+      "major": "室内分布系统",
+      "approvalDate": "2026-11-27",
+      "dueDate": "2027-07-10",
+      "progress": 0,
+      "remark": "",
+      "autoAdded": true,
+      "designApprovalDate": "2026-12-10",
+      "autoAddedAt": 1796895910423,
+      "region": ""
+    },
+    {
+      "code": "26HN005313001",
+      "name": "中国电信岳阳分公司2026年5G八期增补室内分布系统（岳阳理工南院新宿舍等站点）3.5G无源安装单项工程（第六批）",
+      "manager": "曹毅",
+      "unit": "",
+      "leader": "",
+      "leaderPhone": "",
+      "major": "室内分布系统",
+      "approvalDate": "2026-12-01",
+      "dueDate": "2027-07-14",
+      "progress": 0,
+      "remark": "",
+      "autoAdded": true,
+      "designApprovalDate": "2026-12-10",
+      "autoAddedAt": 1796895910428,
+      "region": ""
     }
   ],
   "reports": [
