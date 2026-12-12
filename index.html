@@ -2424,7 +2424,25 @@
             return _usersCache || [];
         }
 
-        async function saveUsersAsync(users) {
+        // 2026-12-08 防覆盖：写前重拉远端最新账号并合并本地缺失项。
+        // 事故：页面长期打开/HTTP缓存导致内存 users 是旧副本，保存时把他人后续注册/补录的账号
+        // 整体覆盖删除（12-08 曾致 13 位队长账号丢失）。合并规则按 name 去重——注册/审批/改密/
+        // 补录队长均为"拉最新+小改一笔"或纯追加，合并无副作用；仅管理员删除用户场景（会从数组
+        // 中移除成员）需传 {allowDelete:true} 跳过合并，否则被删账号会被"补回"。
+        async function saveUsersAsync(users, opts) {
+            opts = opts || {};
+            if (!opts.allowDelete) {
+                try {
+                    const { data: remote } = await ghRead('data/users.json');
+                    if (Array.isArray(remote) && remote.length) {
+                        const localNames = new Set(users.filter(u => u && u.name).map(u => String(u.name).trim()));
+                        const extra = remote.filter(u => u && u.name && !localNames.has(String(u.name).trim()));
+                        if (extra.length) {
+                            users = users.concat(extra);
+                        }
+                    }
+                } catch (e) { /* 远端读失败按传入数据写入（维持原行为） */ }
+            }
             _usersCache = users;
             _usersSha = await ghWrite('data/users.json', users, _usersSha);
         }
@@ -2894,7 +2912,7 @@
             if (!confirm('确定删除用户「' + name + '」吗？\n\n删除后该用户将无法登录，且注册信息不可恢复。')) return;
             const users = await loadUsersAsync();
             const filtered = users.filter(u => u.name !== name);
-            await saveUsersAsync(filtered);
+            await saveUsersAsync(filtered, { allowDelete: true });
             await loadUsersAsync(); // 刷新缓存
             renderAdminReview();
             showToast('用户已删除');
