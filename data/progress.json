@@ -1729,6 +1729,23 @@
       "designApprovalDate": "2026-12-14",
       "autoAddedAt": 1797293414051,
       "region": "岳阳县"
+    },
+    {
+      "code": "26HN005164001",
+      "name": "2026年岳阳分公司5G无线网配套改造工程（第二批）",
+      "manager": "曹毅",
+      "unit": "",
+      "leader": "",
+      "leaderPhone": "",
+      "major": "无线网配套及其他",
+      "approvalDate": "2026-11-23",
+      "dueDate": "2027-07-06",
+      "progress": 0,
+      "remark": "",
+      "autoAdded": true,
+      "designApprovalDate": "2026-12-15",
+      "autoAddedAt": 1797383166809,
+      "region": ""
     }
   ],
   "reports": [
