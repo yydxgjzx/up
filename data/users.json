@@ -828,15 +828,5 @@
     "unitType": "support",
     "status": "approved",
     "registerTime": 1796200030466
-  },
-  {
-    "account": "TESTGUARD1",
-    "name": "TESTGUARD1",
-    "password": "13000000095",
-    "phone": "13000000095",
-    "unit": "测试",
-    "unitType": "construction",
-    "status": "approved",
-    "registerTime": 1797651733152
   }
 ]
