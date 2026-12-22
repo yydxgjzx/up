@@ -1170,6 +1170,35 @@
         </div>
     </div>
 
+    <!-- Borrowing Feedback Modal -->
+    <div class="modal-overlay" id="modal-borrowing-feedback">
+        <div class="modal">
+            <div class="modal-header">
+                <h2>物资反馈</h2>
+                <button class="modal-close" onclick="closeModal('modal-borrowing-feedback')">&times;</button>
+            </div>
+            <div class="detail-section">
+                <div class="detail-section-title">借料信息</div>
+                <div class="detail-field"><div class="detail-field-label">工单编码</div><div class="detail-field-value" id="bfd-code"></div></div>
+                <div class="detail-field"><div class="detail-field-label">工单名称</div><div class="detail-field-value" id="bfd-name"></div></div>
+                <div class="detail-field"><div class="detail-field-label">仓库名称</div><div class="detail-field-value" id="bfd-warehouse"></div></div>
+                <div class="detail-field"><div class="detail-field-label">借料物资</div><div class="detail-field-value" id="bfd-materials"></div></div>
+            </div>
+            <div class="form-group">
+                <label class="form-label">上次反馈</label>
+                <div id="bfd-last" style="font-size:13px;color:var(--text-muted);"></div>
+            </div>
+            <div class="form-group">
+                <label class="form-label">反馈内容（必填）</label>
+                <textarea class="form-textarea" id="bfd-note" placeholder="可填写催还提醒、物资使用异常、归还情况等..."></textarea>
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-ghost" onclick="closeModal('modal-borrowing-feedback')">取消</button>
+                <button class="btn btn-info" onclick="submitBorrowingFeedback()">提交反馈</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Borrowing Detail Modal -->
     <div class="modal-overlay" id="modal-borrowing-detail">
         <div class="modal" style="max-width: 720px;">
@@ -1187,6 +1216,7 @@
                 <div class="detail-field"><div class="detail-field-label">借料人</div><div class="detail-field-value" id="bd-reporter"></div></div>
                 <div class="detail-field"><div class="detail-field-label">申请时间</div><div class="detail-field-value" id="bd-time"></div></div>
                 <div class="detail-field"><div class="detail-field-label">当前状态</div><div class="detail-field-value" id="bd-status"></div></div>
+                <div class="detail-field"><div class="detail-field-label">反馈意见</div><div class="detail-field-value" id="bd-feedback"></div></div>
             </div>
             <div class="detail-section">
                 <div class="detail-section-title">借料物资明细</div>
@@ -1845,8 +1875,16 @@
             reject:   '退回/拒绝',
             approve:  '审批通过',
             return:   '确认归还',
+            feedback: '物资反馈',
+            rollback: '回退未归还',
             edit:     '编辑申请'
         };
+
+        // 可提交物资反馈人员名单（对已批准/已归还记录）
+        const BORROW_FEEDBACK_OWNERS = ['张治荣'];
+        function canBorrowFeedback() {
+            return !!currentUser && BORROW_FEEDBACK_OWNERS.indexOf(currentUser.name) >= 0;
+        }
 
         // 借料归还倒计时：自全部审批通过(reviewTime)起 60 天
         const BORROW_RETURN_DAYS = 60;
@@ -2036,6 +2074,14 @@
             }
             if (b.status === 'approved' && (isAdmin || isManager)) {
                 btns += '<button class="btn btn-info btn-sm" onclick="openBorrowingReturn(\'' + b.id + '\')">归还</button>';
+            }
+            // 已批准/已归还：张治荣可提交物资反馈
+            if ((b.status === 'approved' || b.status === 'returned') && canBorrowFeedback()) {
+                btns += '<button class="btn btn-info btn-sm" onclick="openBorrowingFeedback(\'' + b.id + '\')">反馈</button>';
+            }
+            // 已归还：仅李力可回退到未归还状态
+            if (b.status === 'returned' && currentUser && currentUser.name === '李力') {
+                btns += '<button class="btn btn-ghost btn-sm" onclick="rollbackBorrowingReturn(\'' + b.id + '\')">回退</button>';
             }
             // 删除权限：仅系统管理员可删除任意状态记录
             if (isAdmin) {
@@ -2442,6 +2488,63 @@
             showToast('已确认归还');
         }
 
+        // ===== Borrowing Feedback (张治荣) =====
+        let _feedbackBorrowingId = null;
+
+        function openBorrowingFeedback(id) {
+            const b = borrowings.find(x => x.id === id);
+            if (!b) return;
+            if (!canBorrowFeedback()) { showToast('只有张治荣可以反馈', true); return; }
+            _feedbackBorrowingId = id;
+            document.getElementById('bfd-code').textContent = b.code;
+            document.getElementById('bfd-name').textContent = b.name;
+            document.getElementById('bfd-warehouse').textContent = b.warehouse || '';
+            document.getElementById('bfd-materials').innerHTML = (b.materials || []).map(m =>
+                '<div>' + m.name + ' × ' + m.qty + m.unit + '</div>'
+            ).join('');
+            document.getElementById('bfd-last').textContent = b.borrowFeedback
+                ? (b.borrowFeedback + '（' + formatTime(b.borrowFeedbackTime) + (b.borrowFeedbackBy ? '，' + b.borrowFeedbackBy : '') + '）')
+                : '暂无反馈';
+            document.getElementById('bfd-note').value = '';
+            openModal('modal-borrowing-feedback');
+            setTimeout(() => document.getElementById('bfd-note').focus(), 100);
+        }
+
+        function submitBorrowingFeedback() {
+            if (!canBorrowFeedback()) { showToast('只有张治荣可以反馈', true); return; }
+            const note = document.getElementById('bfd-note').value.trim();
+            if (!note) { showToast('请填写反馈内容', true); return; }
+            const b = borrowings.find(x => x.id === _feedbackBorrowingId);
+            if (!b) return;
+            if (b.status !== 'approved' && b.status !== 'returned') { showToast('仅已批准/已归还的记录可反馈', true); return; }
+            b.borrowFeedback = note;
+            b.borrowFeedbackBy = currentUser.name;
+            b.borrowFeedbackTime = Date.now();
+            b.timeline.push({ action: 'feedback', time: Date.now(), text: '反馈：' + note, user: currentUser.name, unit: currentUser.unit || '' });
+            saveBorrowings();
+            bRenderAll();
+            closeModal('modal-borrowing-feedback');
+            showToast('反馈已提交');
+            _feedbackBorrowingId = null;
+        }
+
+        // ===== Borrowing Return Rollback (李力) =====
+        function rollbackBorrowingReturn(id) {
+            if (!currentUser || currentUser.name !== '李力') { showToast('只有李力可以回退归还状态', true); return; }
+            const b = borrowings.find(x => x.id === id);
+            if (!b) return;
+            if (b.status !== 'returned') { showToast('仅已归还的记录可回退', true); return; }
+            if (!confirm('确定将该记录回退到未归还（已批准）状态吗？\n\n工单：' + b.name + '\n\n回退后归还倒计时将恢复计算。')) return;
+            const prev = b.returnTime ? '（原归还时间：' + formatTime(b.returnTime) + '）' : '';
+            b.status = 'approved';
+            b.returnTime = null;
+            b.returnNote = '';
+            b.timeline.push({ action: 'rollback', time: Date.now(), text: '回退到未归还状态' + prev, user: currentUser.name, unit: currentUser.unit || '' });
+            saveBorrowings();
+            bRenderAll();
+            showToast('已回退到未归还状态');
+        }
+
         // ===== Borrowing Detail =====
         function openBorrowingDetail(id) {
             const b = borrowings.find(x => x.id === id);
@@ -2455,13 +2558,16 @@
             document.getElementById('bd-reporter').textContent = b.reporter;
             document.getElementById('bd-time').textContent = b.createTimeText || '';
             document.getElementById('bd-status').innerHTML = '<span class="badge ' + s.badge + '">' + s.label + '</span>';
+            document.getElementById('bd-feedback').textContent = b.borrowFeedback
+                ? (b.borrowFeedback + '（' + formatTime(b.borrowFeedbackTime) + (b.borrowFeedbackBy ? '，' + b.borrowFeedbackBy : '') + '）')
+                : '—';
             document.getElementById('bd-materials').innerHTML = (b.materials || []).map(m =>
                 '<div style="display:flex;margin-bottom:8px;"><div style="width:140px;color:var(--text-secondary);font-size:13px;">' + m.name + '</div><div style="flex:1;font-size:13px;">' + m.qty + ' ' + m.unit + '</div></div>'
             ).join('');
             const timelineEl = document.getElementById('bd-timeline');
             timelineEl.innerHTML = (b.timeline || []).map(t => {
                 const action = BORROWING_ACTION_MAP[t.action] || t.action;
-                const dotColor = t.action === 'create' ? 'pending' : t.action === 'approve' ? 'resolved' : t.action === 'reject' ? 'unresolved' : t.action === 'edit' ? 'processing' : 'processing';
+                const dotColor = t.action === 'create' ? 'pending' : t.action === 'approve' ? 'resolved' : t.action === 'reject' || t.action === 'rollback' ? 'unresolved' : t.action === 'edit' ? 'processing' : 'processing';
                 return '<div class="timeline-item"><div class="timeline-dot ' + dotColor + '"></div><div class="timeline-content"><div class="timeline-title">' + action + '</div><div class="timeline-time">' + formatTime(t.time) + '</div><div class="timeline-text">' + t.text + '</div></div></div>';
             }).join('');
             openModal('modal-borrowing-detail');
@@ -2510,7 +2616,9 @@
                         '审批意见': b.reviewOpinion || '',
                         '审批时间': b.reviewTime ? formatTime(b.reviewTime) : '',
                         '归还时间': b.returnTime ? formatTime(b.returnTime) : '',
-                        '归还备注': b.returnNote || ''
+                        '归还备注': b.returnNote || '',
+                        '反馈意见': b.borrowFeedback || '',
+                        '反馈时间': b.borrowFeedbackTime ? formatTime(b.borrowFeedbackTime) : ''
                     });
                 });
             });
@@ -2519,7 +2627,7 @@
                 {wch: 5}, {wch: 18}, {wch: 25}, {wch: 25}, {wch: 18}, {wch: 10},
                 {wch: 15}, {wch: 30}, {wch: 8},
                 {wch: 12}, {wch: 18}, {wch: 10}, {wch: 30}, {wch: 18},
-                {wch: 18}, {wch: 30}
+                {wch: 18}, {wch: 30}, {wch: 30}, {wch: 18}
             ];
             const wb = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(wb, ws, '借料明细');
