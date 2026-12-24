@@ -2094,6 +2094,23 @@
       "designApprovalDate": "2026-12-24",
       "autoAddedAt": 1797987882280,
       "region": "岳阳楼区"
+    },
+    {
+      "code": "26HN005423001",
+      "name": "2026年岳阳分公司平江县岁末年初端口提质项目",
+      "manager": "刘益锴",
+      "unit": "湖南省通信建设有限公司",
+      "leader": "",
+      "leaderPhone": "",
+      "major": "FTTH接入光缆和光端口",
+      "approvalDate": "2026-12-09",
+      "dueDate": "2027-06-22",
+      "progress": 0,
+      "remark": "",
+      "autoAdded": true,
+      "designApprovalDate": "2026-12-23",
+      "autoAddedAt": 1798074263041,
+      "region": "平江县"
     }
   ],
   "reports": [
